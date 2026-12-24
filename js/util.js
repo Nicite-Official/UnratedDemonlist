@@ -1,33 +1,49 @@
-// https://stackoverflow.com/questions/3452546/how-do-i-get-the-youtube-video-id-from-a-url
+
+/**
+ * Extract a YouTube video ID from a URL.
+ */
 export function getYoutubeIdFromUrl(url) {
     return url.match(
-        /.*(?:youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=)([^#\&\?]*).*/,
+        /.*(?:youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=)([^#\&\?]*).*/
     )?.[1] ?? '';
 }
 
+/**
+ * Generate a YouTube embed URL.
+ */
 export function embed(video) {
     return `https://www.youtube.com/embed/${getYoutubeIdFromUrl(video)}`;
 }
 
+/**
+ * Format a number using the user's locale.
+ */
 export function localize(num) {
-    return num.toLocaleString(undefined, { minimumFractionDigits: 3 });
+    return num.toLocaleString(undefined, {
+        minimumFractionDigits: 3,
+    });
 }
 
+/**
+ * Get a YouTube thumbnail.
+ */
 export function getThumbnailFromId(id) {
     return `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
 }
 
-// https://stackoverflow.com/questions/2450954/how-to-randomize-shuffle-a-javascript-array
+/**
+ * Randomly shuffle an array.
+ */
 export function shuffle(array) {
-    let currentIndex = array.length, randomIndex;
+    let currentIndex = array.length;
 
-    // While there remain elements to shuffle.
-    while (currentIndex != 0) {
-        // Pick a remaining element.
-        randomIndex = Math.floor(Math.random() * currentIndex);
+    while (currentIndex !== 0) {
+        const randomIndex = Math.floor(
+            Math.random() * currentIndex
+        );
+
         currentIndex--;
 
-        // And swap it with the current element.
         [array[currentIndex], array[randomIndex]] = [
             array[randomIndex],
             array[currentIndex],
