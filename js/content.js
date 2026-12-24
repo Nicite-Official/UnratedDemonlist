@@ -1,56 +1,100 @@
+
 import { round, score } from './score.js';
 
 /**
- * Path to directory containing `_list.json` and all levels
+ * Unrated Demonlist data directory.
  */
 const dir = '/data';
 
+/**
+ * Fetch the UDL level list.
+ */
 export async function fetchList() {
-    const listResult = await fetch(`${dir}/_list.json`);
     try {
+        const listResult = await fetch(`${dir}/_list.json`);
+
+        if (!listResult.ok) {
+            throw new Error('Failed to fetch level list.');
+        }
+
         const list = await listResult.json();
+
         return await Promise.all(
             list.map(async (path, rank) => {
-                const levelResult = await fetch(`${dir}/${path}.json`);
                 try {
+                    const levelResult = await fetch(`${dir}/${path}.json`);
+
+                    if (!levelResult.ok) {
+                        throw new Error('Failed to fetch level.');
+                    }
+
                     const level = await levelResult.json();
+
                     return [
                         {
                             ...level,
                             path,
-                            records: level.records.sort(
-                                (a, b) => b.percent - a.percent,
+                            records: [...(level.records ?? [])].sort(
+                                (a, b) => b.percent - a.percent
                             ),
                         },
                         null,
                     ];
                 } catch {
-                    console.error(`Failed to load level #${rank + 1} ${path}.`);
+                    console.error(
+                        `UDL: Failed to load level #${rank + 1}: ${path}`
+                    );
+
                     return [null, path];
                 }
-            }),
+            })
         );
-    } catch {
-        console.error(`Failed to load list.`);
+    } catch (error) {
+        console.error('UDL: Failed to load demonlist.', error);
         return null;
     }
 }
 
+/**
+ * Fetch UDL editors.
+ */
 export async function fetchEditors() {
     try {
-        const editorsResults = await fetch(`${dir}/_editors.json`);
-        const editors = await editorsResults.json();
-        return editors;
-    } catch {
+        const result = await fetch(`${dir}/_editors.json`);
+
+        if (!result.ok) {
+            throw new Error('Failed to fetch editors.');
+        }
+
+        return await result.json();
+    } catch (error) {
+        console.error('UDL: Failed to load editors.', error);
         return null;
     }
 }
 
+/**
+ * Generate the Unrated Demonlist leaderboard.
+ */
 export async function fetchLeaderboard() {
     const list = await fetchList();
 
+    if (!list) {
+        return [[], []];
+    }
+
     const scoreMap = {};
     const errs = [];
+
+    /**
+     * Find an existing player name regardless of capitalization.
+     */
+    function getPlayer(name) {
+        return Object.keys(scoreMap).find(
+            user => user.toLowerCase() === name.toLowerCase()
+        ) || name;
+    }
+
     list.forEach(([level, err], rank) => {
         if (err) {
             errs.push(err);
@@ -58,16 +102,15 @@ export async function fetchLeaderboard() {
         }
 
         // Verification
-        const verifier = Object.keys(scoreMap).find(
-            (u) => u.toLowerCase() === level.verifier.toLowerCase(),
-        ) || level.verifier;
+        const verifier = getPlayer(level.verifier);
+
         scoreMap[verifier] ??= {
             verified: [],
             completed: [],
             progressed: [],
         };
-        const { verified } = scoreMap[verifier];
-        verified.push({
+
+        scoreMap[verifier].verified.push({
             rank: rank + 1,
             level: level.name,
             score: score(rank + 1, 100, level.percentToQualify),
@@ -75,23 +118,29 @@ export async function fetchLeaderboard() {
         });
 
         // Records
-        level.records.forEach((record) => {
-            const user = Object.keys(scoreMap).find(
-                (u) => u.toLowerCase() === record.user.toLowerCase(),
-            ) || record.user;
+        level.records.forEach(record => {
+            const user = getPlayer(record.user);
+
             scoreMap[user] ??= {
                 verified: [],
                 completed: [],
                 progressed: [],
             };
+
             const { completed, progressed } = scoreMap[user];
+
             if (record.percent === 100) {
                 completed.push({
                     rank: rank + 1,
                     level: level.name,
-                    score: score(rank + 1, 100, level.percentToQualify),
+                    score: score(
+                        rank + 1,
+                        100,
+                        level.percentToQualify
+                    ),
                     link: record.link,
                 });
+
                 return;
             }
 
@@ -99,18 +148,23 @@ export async function fetchLeaderboard() {
                 rank: rank + 1,
                 level: level.name,
                 percent: record.percent,
-                score: score(rank + 1, record.percent, level.percentToQualify),
+                score: score(
+                    rank + 1,
+                    record.percent,
+                    level.percentToQualify
+                ),
                 link: record.link,
             });
         });
     });
 
-    // Wrap in extra Object containing the user and total score
-    const res = Object.entries(scoreMap).map(([user, scores]) => {
+    // Calculate total player scores.
+    const result = Object.entries(scoreMap).map(([user, scores]) => {
         const { verified, completed, progressed } = scores;
+
         const total = [verified, completed, progressed]
             .flat()
-            .reduce((prev, cur) => prev + cur.score, 0);
+            .reduce((previous, current) => previous + current.score, 0);
 
         return {
             user,
@@ -119,6 +173,8 @@ export async function fetchLeaderboard() {
         };
     });
 
-    // Sort by total score
-    return [res.sort((a, b) => b.total - a.total), errs];
+    // Sort leaderboard by total score.
+    result.sort((a, b) => b.total - a.total);
+
+    return [result, errs];
 }
